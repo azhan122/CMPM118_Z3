@@ -92,24 +92,68 @@ if (await solver.check() === "sat") {
 }
 
 /* Place a wheelbarrow inside a fenced-in area.
-Place a mushroom inside the forested area, avoiding existing trees and mushrooms
+Place mushrooms outside of the fenced-in area, avoiding existing mushrooms
 Place 2-3 signs next to a path
 Place a beehive anywhere there isn't already something present. */
 
 solver.reset();
-solver.add(And(xPos.le(15), xPos.ge(5))); // horizontal range
-solver.add(And(yPos.le(15), yPos.ge(5))); // vertical range
+const wheeX = Int.const('wb_x'); // wheelbarrow x
+const wheeY = Int.const('wb_y'); // wheelbarrow y
 
-const whee = Int.const('wb'); // wheelbarrow
-const mush = Int.const('mr'); // mushroom
-const sign = Int.const('sg'); // sign
-const bees = Int.const('bh'); // beehive
+const mushroomCount = Number(process.argv[2] ?? 3);
+if (!Number.isInteger(mushroomCount) || mushroomCount < 0) {
+    throw new RangeError('Must place at least 1 mushroom');
+}
+
+const mushrooms = Array.from({ length: mushroomCount }, (_, index) => [
+    Int.const(`mush${index + 1}_x`),
+    Int.const(`mush${index + 1}_y`)
+]);
+
+// Place the wheelbarrow inside the fenced-in area.
+solver.add(And(wheeX.lt(10), wheeX.gt(5)));
+solver.add(And(wheeY.lt(25), wheeY.gt(15)));
+
+for (const [mushroomX, mushroomY] of mushrooms) {
+    solver.add(And(mushroomX.ge(0), mushroomX.le(30)));
+    solver.add(And(mushroomY.ge(0), mushroomY.le(30)));
+
+    // Keep mushrooms outside of fence
+    solver.add(Or(
+        mushroomX.lt(5),
+        mushroomX.gt(10),
+        mushroomY.lt(15),
+        mushroomY.gt(25)
+    ));
+    // No mushrooms at the wheelbarrow coordinates
+    solver.add(Or(
+        mushroomX.eq(wheeX),
+        mushroomY.eq(wheeY)
+    ));
+}
+
+// Every mushroom coordinate must be unique
+for (let i = 0; i < mushrooms.length; i++) {
+    for (let j = i + 1; j < mushrooms.length; j++) {
+        solver.add(Or(
+            mushrooms[i][0].neq(mushrooms[j][0]),
+            mushrooms[i][1].neq(mushrooms[j][1])
+        ));
+    }
+}
 
 if (await solver.check() === "sat") {
     let model = solver.model();
-    let xVal = parseInt(model.eval(x).toString());
-    let yVal = parseInt(model.eval(y).toString());
-    console.log(`sat. Valid coordinates for the wheelbarrow: (${xVal}, ${yVal}) \n`);
+    const wheelbarrowX = parseInt(model.eval(wheeX).toString());
+    const wheelbarrowY = parseInt(model.eval(wheeY).toString());
+    console.log(`sat. Valid coordinates for wheelbarrow: (${wheelbarrowX}, ${wheelbarrowY})`);
+
+    for (let i = 0; i < mushrooms.length; i++) {
+        const mushroomX = parseInt(model.eval(mushrooms[i][0]).toString());
+        const mushroomY = parseInt(model.eval(mushrooms[i][1]).toString());
+        console.log(`sat. Valid coordinates for mushroom ${i + 1}: (${mushroomX}, ${mushroomY})`);
+        // Push to array, make sure previous x and y coordinates are different from each other
+    }
 } else {
     console.log("unsat. Could not find a valid value. \n");
 }
